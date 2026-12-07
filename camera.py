@@ -9,7 +9,9 @@ from flask import Response, jsonify
 from lane_detection import LaneDetector
 
 CAMERA_INDICES = (0, 1, 2, 3, 4)
-JPEG_QUALITY = 75
+JPEG_QUALITY = 75             # Preserve raw feed quality.
+OVERLAY_WIDTH = 480            # Smaller frames reduce processing delay.
+OVERLAY_JPEG_QUALITY = 70      # Smaller MJPEG frames reduce Wi-Fi delay.
 
 
 class SharedCamera:
@@ -101,7 +103,7 @@ class SharedCamera:
                     success, frame = capture.read()
                     if not success or frame is None:
                         break
-                    time.sleep(0.015)
+                    time.sleep(0.005)
             except Exception as error:
                 with self.condition:
                     self.last_error = str(error)
@@ -132,9 +134,15 @@ class SharedCamera:
                 frame = self.raw_frame.copy()
                 last_processed = self.raw_sequence
             try:
+                if frame.shape[1] > OVERLAY_WIDTH:
+                    width = OVERLAY_WIDTH
+                    height = int(round(frame.shape[0] * width / frame.shape[1]))
+                    frame = cv2.resize(frame, (width, height),
+                                       interpolation=cv2.INTER_AREA)
                 result = processor.process(frame)
                 success, encoded = cv2.imencode(
-                    ".jpg", result, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
+                    ".jpg", result,
+                    [cv2.IMWRITE_JPEG_QUALITY, OVERLAY_JPEG_QUALITY]
                 )
                 if success:
                     with self.condition:
